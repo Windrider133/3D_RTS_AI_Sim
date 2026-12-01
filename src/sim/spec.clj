@@ -12,7 +12,8 @@
 (s/def ::sensor-range pos?)
 (s/def ::range pos?)
 (s/def ::dps pos?)
-(s/def ::weapon (s/keys :req-un [::range ::dps]))
+(s/def ::rate pos?) ;; shots per second; optional, defaults to 1.0 (see sim.combat/shot-damage)
+(s/def ::weapon (s/keys :req-un [::range ::dps] :opt-un [::rate]))
 (s/def ::unit (s/keys :req-un [::class ::cost ::build-time ::hp ::speed]
                       :opt-un [::weapon ::sensor-range]))
 (s/def ::roster (s/map-of keyword? ::unit))

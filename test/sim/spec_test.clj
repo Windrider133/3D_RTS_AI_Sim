@@ -70,3 +70,10 @@
                     :overrides {:fighter {:unknown 1.0}}}
       (fn [path]
         (spec/load-matrix roster path) => (throws clojure.lang.ExceptionInfo)))))
+
+(fact "a weapon accepts an optional positive rate and rejects a non-positive one"
+  (let [with-rate #(assoc valid-unit :weapon {:range 5.0 :dps 10.0 :rate %})]
+    (with-temp-edn {:fighter (with-rate 2.0)}
+      (fn [path] (spec/load-roster path) => {:fighter (with-rate 2.0)}))
+    (with-temp-edn {:fighter (with-rate 0.0)}
+      (fn [path] (spec/load-roster path) => (throws clojure.lang.ExceptionInfo)))))

@@ -89,3 +89,30 @@
                                                :index {:fighter 0}
                                                :n 1}
     (combat/multiplier dense :fighter :fighter) => 1.0))
+
+(fact "weapon-rate defaults to one shot per second"
+  (combat/weapon-rate {:dps 10.0}) => 1.0
+  (combat/weapon-rate {:dps 10.0 :rate 2.5}) => 2.5)
+
+(fact "shot-damage is dps divided by rate"
+  (combat/shot-damage {:dps 10.0}) => 10.0
+  (combat/shot-damage {:dps 10.0 :rate 4.0}) => 2.5)
+
+(fact "perturb-matrix scales an explicit override"
+  (let [m {:default 1.0 :overrides {:a {:b 1.5}}}]
+    (get-in (combat/perturb-matrix m {:a {:b 0.5}}) [:overrides :a :b]) => 0.75))
+
+(fact "perturb-matrix scales the default for a cell without override"
+  (let [m {:default 1.0 :overrides {}}]
+    (get-in (combat/perturb-matrix m {:a {:b 2.0}}) [:overrides :a :b]) => 2.0))
+
+(fact "perturb-matrix leaves unlisted cells and the input untouched"
+  (let [m {:default 1.0 :overrides {:a {:b 1.5 :c 0.5}}}
+        p (combat/perturb-matrix m {:a {:b 2.0}})]
+    (get-in p [:overrides :a :c]) => 0.5
+    (:default p) => 1.0
+    m => {:default 1.0 :overrides {:a {:b 1.5 :c 0.5}}}))
+
+(fact "perturb-matrix with an empty perturbation returns the matrix unchanged"
+  (let [m {:default 1.0 :overrides {:a {:b 1.5}}}]
+    (combat/perturb-matrix m {}) => m))
