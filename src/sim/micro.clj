@@ -9,7 +9,9 @@
       re-evaluation tick; otherwise pick by priority = highest damage multiplier, then nearest,
       then lowest index;
    3. fire when the cooldown has elapsed (damage = dps/rate * multiplier * (1 + noise));
-   4. move toward the goal only when it has no target; targets hold position.
+   4. move toward the goal when it has no target, or when it is retreating (it still fires
+      on the move); otherwise hold position.
+  Ships of unarmed types (no :weapon) never target or fire.
 
   Explicitly omitted (see CLAUDE.md 4.4): collision avoidance, inertia, directional damage."
   (:require [sim.rng :as rng]))
@@ -61,6 +63,7 @@
         ^doubles gx (:gx in) ^doubles gy (:gy in) ^doubles gz (:gz in)
         ^doubles rng (:range in) ^doubles shot (:shot in) ^doubles rate (:rate in)
         ^doubles spd (:speed in) ^doubles mat (:mat in)
+        ^booleans armed (:armed in) ^ints retreat (:retreat in)
         ^doubles ox (:x out) ^doubles oy (:y out) ^doubles oz (:z out) ^doubles ohp (:hp out)
         ^doubles ocd (:cd out) ^ints otgt (:tgt out) ^doubles log (:log out)
         ^doubles dmg (:dmg out)
@@ -73,6 +76,7 @@
       (when (pos? (aget hp i))
         (let [xi (aget x i) yi (aget y i) zi (aget z i)
               oi (aget owner i) ti (long (aget typ i))
+              armed? (aget armed ti)
               r (aget rng ti) r2 (* r r)
               old (long (aget otgt i))
               ci (cell-index xi lo cell gn) cj (cell-index yi lo cell gn) ck (cell-index zi lo cell gn)
@@ -100,7 +104,7 @@
                                             (aset sepx 0 (- (aget sepx 0) dx))
                                             (aset sepx 1 (- (aget sepx 1) dy))
                                             (aset sepx 2 (- (aget sepx 2) dz)))
-                                          (when (<= d r2)
+                                          (when (and armed? (<= d r2))
                                             (let [m (aget mat (+ (* ti nt) (long (aget typ j))))]
                                               (when (or (> m (aget acc 0))
                                                         (and (== m (aget acc 0)) (< d (aget acc 1))))
@@ -124,8 +128,8 @@
                   (aset log (+ (* ti nt) tj) (+ (aget log (+ (* ti nt) tj)) d))
                   (aset ocd i (+ (Math/max 0.0 cd0) (/ 1.0 (aget rate ti)))))
                 (aset ocd i (Math/max 0.0 cd0))))
-            ;; --- move (only without a target)
-            (when (< tgt 0)
+            ;; --- move (without a target, or when retreating)
+            (when (or (< tgt 0) (== 1 (aget retreat i)))
               (let [dx (- (aget gx i) xi) dy (- (aget gy i) yi) dz (- (aget gz i) zi)
                     len (Math/sqrt (+ (* dx dx) (* dy dy) (* dz dz)))
                     step (* (aget spd ti) dt)

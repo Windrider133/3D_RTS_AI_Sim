@@ -4,7 +4,7 @@
             [clojure.java.io :as io]
             [clojure.spec.alpha :as s]))
 
-(s/def ::class #{:strike :corvette :frigate :capital :aux})
+(s/def ::class #{:strike :corvette :frigate :capital :aux :mothership})
 (s/def ::cost pos?)
 (s/def ::build-time pos?)
 (s/def ::hp pos?)
@@ -22,6 +22,19 @@
 (s/def ::default number?)
 (s/def ::overrides (s/map-of keyword? (s/map-of keyword? ::multiplier)))
 (s/def ::matrix (s/keys :req-un [::default ::overrides]))
+
+;; ------------------------------------------------------------- strategic orders
+;; Orders are issued by an AI for its own ships only (see sim.fleet/apply-orders).
+
+(s/def ::fleet keyword?)
+(s/def ::ships (s/coll-of nat-int? :kind sequential?))
+(s/def ::sector nat-int?)
+
+(defmulti order-type :type)
+(defmethod order-type :assign  [_] (s/keys :req-un [::fleet ::ships]))
+(defmethod order-type :attack  [_] (s/keys :req-un [::fleet ::sector]))
+(defmethod order-type :retreat [_] (s/keys :req-un [::fleet ::sector]))
+(s/def ::order (s/multi-spec order-type :type))
 
 (defn- read-edn [path]
   (with-open [r (java.io.PushbackReader. (io/reader (io/file path)))]

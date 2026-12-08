@@ -7,17 +7,19 @@
   (->> roster (filter (fn [[_ u]] (:weapon u))) (map key) sort vec))
 
 (defn dense-matrix
-  "Returns {:types [...] :index {type i} :n n :mat double-array(n*n)}, row = attacker."
-  [roster matrix]
-  (let [types (combat-types roster)
-        index (zipmap types (range))
-        n (count types)
-        mat (double-array (* n n) (double (:default matrix)))]
-    (doseq [[a row] (:overrides matrix)
-            [t v] row
-            :when (and (index a) (index t))]
-      (aset mat (+ (* (index a) n) (index t)) (double v)))
-    {:types types :index index :n n :mat mat}))
+  "Returns {:types [...] :index {type i} :n n :mat double-array(n*n)}, row = attacker.
+  `types` defaults to the weapon-bearing types of `roster`."
+  ([roster matrix] (dense-matrix roster matrix (combat-types roster)))
+  ([_roster matrix types]
+   (let [types (vec types)
+         index (zipmap types (range))
+         n (count types)
+         mat (double-array (* n n) (double (:default matrix)))]
+     (doseq [[a row] (:overrides matrix)
+             [t v] row
+             :when (and (index a) (index t))]
+       (aset mat (+ (* (index a) n) (index t)) (double v)))
+     {:types types :index index :n n :mat mat})))
 
 (defn weapon-rate
   "Shots per second of a weapon; 1.0 when the roster does not specify `:rate`."

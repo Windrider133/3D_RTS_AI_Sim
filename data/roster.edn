@@ -7,4 +7,7 @@
  :anticap-frigate   {:class :frigate   :cost 280 :build-time 45 :hp 1000 :speed 3.8  :weapon {:range 20.0 :dps 55.0}}
  :capital           {:class :capital   :cost 900 :build-time 120 :hp 6000 :speed 2.0 :weapon {:range 28.0 :dps 150.0}}
  :collector         {:class :aux       :cost 80  :build-time 15 :hp 200  :speed 5.0}
- :probe             {:class :aux       :cost 30  :build-time 8  :hp 40   :speed 14.0 :sensor-range 40.0}}
+ :probe             {:class :aux       :cost 30  :build-time 8  :hp 40   :speed 14.0 :sensor-range 40.0}
+ ;; one per player, placed at the home sector, not buildable (cost/build-time only satisfy the spec;
+ ;; cost is used for fleet value at the time limit). No weapon for now.
+ :mothership        {:class :mothership :cost 2000 :build-time 600 :hp 20000 :speed 1.5}}

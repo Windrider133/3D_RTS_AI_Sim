@@ -1,5 +1,6 @@
 (ns sim.spec-test
   (:require [clojure.java.io :as io]
+            [clojure.spec.alpha :as s]
             [midje.sweet :refer [fact throws]]
             [sim.spec :as spec]))
 
@@ -22,7 +23,7 @@
   (let [roster (spec/load-roster)]
     (set (keys roster)) => #{:interceptor :bomber :flak-corvette
                              :gunship-corvette :aa-frigate :anticap-frigate
-                             :capital :collector :probe}
+                             :capital :collector :probe :mothership}
     (get-in roster [:capital :hp]) => 6000
     (get-in roster [:probe :sensor-range]) => 40.0))
 
@@ -77,3 +78,21 @@
       (fn [path] (spec/load-roster path) => {:fighter (with-rate 2.0)}))
     (with-temp-edn {:fighter (with-rate 0.0)}
       (fn [path] (spec/load-roster path) => (throws clojure.lang.ExceptionInfo)))))
+
+;; ------------------------------------------------------------ orders
+
+(fact "order spec accepts the three order types with their required keys"
+  (s/valid? ::spec/order {:type :assign :fleet :main :ships [0 3]}) => true
+  (s/valid? ::spec/order {:type :attack :fleet :main :sector 4}) => true
+  (s/valid? ::spec/order {:type :retreat :fleet :main :sector 0}) => true)
+
+(fact "order spec rejects unknown types, missing keys and wrong value types"
+  (s/valid? ::spec/order {:type :teleport :fleet :main}) => false
+  (s/valid? ::spec/order {:type :attack :fleet :main}) => false
+  (s/valid? ::spec/order {:type :assign :fleet "main" :ships [0]}) => false
+  (s/valid? ::spec/order {:type :assign :fleet :main :ships [-1]}) => false)
+
+(fact "the repository roster has exactly one unarmed mothership type"
+  (let [roster (spec/load-roster)]
+    (keep (fn [[t u]] (when (= :mothership (:class u)) t)) roster) => [:mothership]
+    (get-in roster [:mothership :weapon]) => nil))

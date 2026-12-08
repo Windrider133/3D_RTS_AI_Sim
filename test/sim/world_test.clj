@@ -1,5 +1,7 @@
 (ns sim.world-test
-  (:require [midje.sweet :refer [fact roughly]]
+  (:require [midje.sweet :refer [fact roughly throws]]
+            [sim.fleet :as fleet]
+            [sim.map :as smap]
             [sim.world :as world]))
 
 (def roster
@@ -212,3 +214,99 @@
   (let [w (mk [(ship 0 :a [-3.0 0.0 0.0]) (ship 1 :a [3.0 0.0 0.0])])
         s (world/run w 10)]
     (hp-of s 0) => (hp-of s 1)))
+
+;; ------------------------------------------------------------ unarmed ships
+
+(def roster+u (assoc roster :u {:hp 100.0 :speed 2.0}))
+
+(fact "an unarmed ship never fires but can be damaged"
+  (let [w (mk [(ship 0 :u [0.0 0.0 0.0]) (ship 1 :a [5.0 0.0 0.0])] :roster roster+u)
+        s (world/run w 3)]
+    (hp-of s 1) => 100.0
+    (hp-of s 0) => (roughly 80.0)))
+
+(fact "an unarmed ship keeps moving toward its goal with an enemy in range"
+  (let [w (mk [(ship 0 :u [0.0 0.0 0.0] :goal [-50.0 0.0 0.0]) (ship 1 :a [5.0 0.0 0.0])] :roster roster+u)]
+    (first (pos-of (world/step w) 0)) => (roughly -1.0)))
+
+;; ------------------------------------------------------------ matches
+
+(def match-roster
+  {:a {:class :strike :cost 10 :hp 100.0 :speed 2.0 :weapon {:range 10.0 :dps 10.0}}
+   :m {:class :mothership :cost 100 :hp 50.0 :speed 1.0}})
+
+(def two-sectors (smap/from-sectors [[-50 0 0] [50 0 0]] [[0 1]] [0 1] [1 0]))
+
+(defn- match [ships]
+  (world/new-world {:roster match-roster :matrix flat-matrix :seed 1 :map two-sectors :ships ships
+                    :params {:noise-amp 0.0 :bounds [-100.0 100.0]}}))
+
+(fact "new-world finds each player's mothership"
+  (:mothership (match [(ship 0 :a [0 0 0]) (ship 0 :m [-50 0 0]) (ship 1 :m [50 0 0])])) => [1 2])
+
+(fact "new-match puts each mothership at its home sector and mirrors player 1"
+  (let [w (world/new-match {:roster match-roster :matrix flat-matrix :map two-sectors :seed 1
+                            :start {:a 3}})
+        ss (world/ships w)
+        p0 (filter #(= 0 (:owner %)) ss)
+        p1 (filter #(= 1 (:owner %)) ss)]
+    (map :type p0) => [:m :a :a :a]
+    (map :type p1) => [:m :a :a :a]
+    (:pos (first p0)) => [-50.0 0.0 0.0]
+    (map :pos p1) => (map (comp smap/neg :pos) p0)
+    (:mothership w) => [0 4]))
+
+(fact "new-match places the starting ships on distinct slots around the mothership"
+  (let [w (world/new-match {:roster match-roster :matrix flat-matrix :map two-sectors :start {:a 5}})
+        ps (map :pos (filter #(= 0 (:owner %)) (world/ships w)))]
+    (count (distinct ps)) => 6))
+
+(fact "new-match throws when the roster has no mothership class"
+  (world/new-match {:roster roster :matrix flat-matrix :map two-sectors :start {}})
+  => (throws clojure.lang.ExceptionInfo))
+
+(fact "outcome is nil while both motherships live and time remains"
+  (world/outcome (match [(ship 0 :m [-50 0 0]) (ship 1 :m [50 0 0])]) 100) => nil)
+
+(fact "destroying the enemy mothership wins the match"
+  (let [w (world/run (match [(ship 0 :m [-50 0 0]) (ship 0 :a [45 0 0]) (ship 1 :m [50 0 0])]) 20)]
+    (world/mothership-alive? w 1) => false
+    (select-keys (world/outcome w 1000) [:winner :reason]) => {:winner 0 :reason :mothership-destroyed}))
+
+(fact "both motherships destroyed on the same tick is a draw"
+  (let [w (world/run (match [(ship 0 :m [-50 0 0]) (ship 0 :a [45 0 0])
+                             (ship 1 :m [50 0 0]) (ship 1 :a [-45 0 0])]) 20)]
+    (select-keys (world/outcome w 1000) [:winner :reason]) => {:winner nil :reason :both-motherships-destroyed}))
+
+(fact "at the time limit the higher fleet value wins"
+  (let [w (match [(ship 0 :m [-50 0 0]) (ship 0 :a [-40 0 0]) (ship 1 :m [50 0 0])])]
+    (world/outcome w 0) => {:winner 0 :reason :time-limit :score [110.0 100.0]}))
+
+(fact "at the time limit equal fleet values are a draw"
+  (:winner (world/outcome (match [(ship 0 :m [-50 0 0]) (ship 1 :m [50 0 0])]) 0)) => nil)
+
+(fact "mothership-alive? is nil in a world without motherships"
+  (world/mothership-alive? (mk [(ship 0 :a [0 0 0])]) 0) => nil)
+
+(fact "fleet-value weights each living ship's cost by its remaining hp fraction"
+  (let [w (world/step (match [(ship 0 :a [0 0 0]) (ship 1 :a [5 0 0]) (ship 1 :m [50 0 0])]))]
+    (world/fleet-value w 0) => (roughly 9.0)
+    (world/fleet-value w 1) => (roughly 109.0)))
+
+;; ------------------------------------------------------------ own-state
+
+(fact "own-state lists only the player's own living ships with their fleets"
+  (let [w (-> (match [(ship 0 :m [-50 0 0]) (ship 0 :a [-40 0 0]) (ship 1 :a [40 0 0])])
+              (fleet/apply-orders 0 [{:type :assign :fleet :f :ships [1]}]))
+        st (world/own-state w 0)]
+    (map :id (:ships st)) => [0 1]
+    (map :fleet (:ships st)) => [nil :f]
+    (keys (:fleets st)) => [:f]
+    (:home st) => 0
+    (:owner st) => 0))
+
+(fact "own-state contains no enemy ship ids anywhere"
+  (let [w (match [(ship 0 :m [-50 0 0]) (ship 1 :a [40 0 0]) (ship 1 :m [50 0 0])])
+        st (world/own-state w 0)]
+    (map :id (:ships st)) => [0]
+    (:fleets (world/own-state w 1)) => {}))
